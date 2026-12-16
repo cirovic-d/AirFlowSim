@@ -1,5 +1,5 @@
 import type { CaseProfile, GpuConfig } from "../types";
-import { getGpuFans, getGpuFit, getGpuLength, getGpuThickness } from "../lib/components";
+import { getGpuFans, getGpuFit, getGpuLength, getGpuThickness, gpuConnectorX, isFlowThrough } from "../lib/components";
 import { GPU_X as BRACKET_X } from "../lib/layout";
 import { shade } from "../lib/looks";
 import { Arrow } from "./FanShapes";
@@ -30,7 +30,9 @@ export function GpuView(props: { caseProfile: CaseProfile; gpu: GpuConfig; color
   // The shroud's front end is cut at an angle.
   const cut = Math.min(18, thick * 0.4);
   const shroudPath = `M${x0 + 6} ${shroudTop}H${x1 - cut}L${x1} ${shroudTop + cut}V${y + thick - 4}Q${x1} ${y + thick} ${x1 - 4} ${y + thick}H${x0 + 6}Z`;
-  const connectorX = x0 + length * 0.62;
+  const connectorX = x0 + gpuConnectorX(gpu, length);
+  // Flow-through cards (e.g. RTX 3070 Ti FE): the last fan is on the top side.
+  const topFan = isFlowThrough(gpu) ? fans - 1 : -1;
 
   return (
     <g className={"gpu " + fit}>
@@ -50,6 +52,17 @@ export function GpuView(props: { caseProfile: CaseProfile; gpu: GpuConfig; color
 
       {Array.from({ length: fans }, (_, i) => {
         const cx = x0 + segment * (i + 0.5);
+        if (i === topFan) {
+          return (
+            <g key={i}>
+              <rect className="gpu-fan" x={cx - fanWidth / 2} y={y + 1} width={fanWidth} height="5" rx="2.5" />
+              <rect className="gpu-fan-hub" x={cx - 7} y={y} width="14" height="7" rx="2" />
+              {/* Air comes in from below, through the fins, and is blown out of the top */}
+              <Arrow className="gpu-arrow" x1={cx} y1={y + thick + 26} x2={cx} y2={y + thick + 6} />
+              <Arrow className="gpu-arrow" x1={cx} y1={y - 6} x2={cx} y2={y - 26} />
+            </g>
+          );
+        }
         return (
           <g key={i}>
             <rect className="gpu-fan" x={cx - fanWidth / 2} y={y + thick - 6} width={fanWidth} height="5" rx="2.5" />

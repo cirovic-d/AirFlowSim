@@ -84,6 +84,8 @@ export interface GpuModel {
   /** Reference board power of the GPU chip (AMD TBP / NVIDIA TGP), W. Factory-overclocked cards can draw more. */
   powerW: number;
   powerSource: string;
+  /** Flow-through cooler: the last fan sits on the top (backplate) side and blows air up through the fins. */
+  flowThrough?: boolean;
   sources: string[];
 }
 

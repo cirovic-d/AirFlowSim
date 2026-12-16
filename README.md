@@ -58,7 +58,7 @@ You can also describe your own case in the app (**+ Custom case** under the case
 
 ## Graphics card database
 
-`src/data/gpus.json` holds 32 cards (AMD RX 5000–9000, NVIDIA RTX 3000–5000, incl. PowerColor Red Dragon RX 6800 and RTX 3070 Ti Founders Edition) with length, fan count, thickness and reference power, each with sources. Pick one in the GPU tab, or set the size by hand.
+`src/data/gpus.json` holds 32 cards (AMD RX 5000–9000, NVIDIA RTX 3000–5000, incl. PowerColor Red Dragon RX 6800 and RTX 3070 Ti Founders Edition, drawn with its flow-through cooler: one fan below, one on top) with length, fan count, thickness and reference power, each with sources. Pick one in the GPU tab, or set the size by hand.
 
 ## Processors
 

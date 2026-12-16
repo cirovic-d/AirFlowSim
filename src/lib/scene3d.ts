@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { CaseProfile, CpuCooler, GpuConfig, InstalledFan, MountPosition, Slot } from "../types";
-import { getGpuFans, getGpuLength, getGpuThickness } from "./components";
+import { getGpuFans, getGpuLength, getGpuThickness, gpuConnectorX, isFlowThrough } from "./components";
 import { BOARD, FAN, FAN_THICK, GPU_X, INWARD, SOCKET, getShroud } from "./layout";
 import { PSU_WIDTH, boardLayout, psuPlacement, type Build } from "./build";
 import { getPanels, isLight, shade, type Looks, type PanelKind } from "./looks";
@@ -135,8 +135,9 @@ export function buildCaseModel(input: Scene3DInput): THREE.Group {
     // Heatsink: thin vertical fins along the card
     for (let x = 6; x < length - 6; x += 4) box(GPU_X + x, y + 5, bz + 4, 1, finH - 2, CARD_W - 8, m.fins);
     box(GPU_X, y + 5 + finH, bz, length, thick - 5 - finH, CARD_W, m.gpu); // shroud
-    box(GPU_X + length * 0.62, y - 7, bz + CARD_W - 30, 20, 7, 14, m.dark); // power connector
-    gpuPower = new THREE.Vector3(GPU_X + length * 0.62 + 10, y - 7, bz + CARD_W - 23);
+    const connectorX = GPU_X + gpuConnectorX(input.gpu, length);
+    box(connectorX, y - 7, bz + CARD_W - 30, 20, 7, 14, m.dark); // power connector
+    gpuPower = new THREE.Vector3(connectorX + 10, y - 7, bz + CARD_W - 23);
     box(-1, y - 6, bz, 4, thick + 12, CARD_W, m.metal); // bracket
     for (let i = 0; i < 4; i++) box(-1.5, y + 2 + i * ((thick - 4) / 4), bz + 10, 1, (thick - 4) / 4 - 3, CARD_W - 20, m.dark);
     // Fans on the underside, facing the bottom of the case
@@ -156,7 +157,9 @@ export function buildCaseModel(input: Scene3DInput): THREE.Group {
       hub.rotation.x = Math.PI / 2;
       fan.add(hub);
       fan.rotation.x = Math.PI / 2;
-      fan.position.set(GPU_X + segment * (i + 0.5), y + thick + 0.5, bz + CARD_W / 2);
+      // Flow-through cards: the last fan sits in the backplate, facing up.
+      const onTop = isFlowThrough(input.gpu) && i === fans - 1;
+      fan.position.set(GPU_X + segment * (i + 0.5), onTop ? y - 0.5 : y + thick + 0.5, bz + CARD_W / 2);
       group.add(fan);
     }
   }

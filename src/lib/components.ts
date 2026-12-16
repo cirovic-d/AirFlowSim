@@ -26,6 +26,16 @@ export function getGpuLength(gpu: GpuConfig): number | null {
 }
 
 /** Number of fans on the card (a database card can have 4). */
+/** Card with a flow-through cooler (one fan on each side), only for cards from the list. */
+export function isFlowThrough(gpu: GpuConfig): boolean {
+  return !!findGpu(gpu.modelId)?.flowThrough;
+}
+
+/** Where the power connector sits along the card: between the fans on flow-through cards. */
+export function gpuConnectorX(gpu: GpuConfig, length: number): number {
+  return isFlowThrough(gpu) ? length / getGpuFans(gpu) - 10 : length * 0.62;
+}
+
 export function getGpuFans(gpu: GpuConfig): number {
   return findGpu(gpu.modelId)?.fans ?? gpu.fans;
 }
