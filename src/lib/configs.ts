@@ -4,12 +4,14 @@ import { allCases, setCustomCases } from "../data/cases";
 import { sanitizeCustomCase } from "./customCase";
 import { findGpu } from "../data/gpus";
 import { DEFAULT_GPU, getAioPositions, mountAio } from "./components";
-import { clampRpm } from "./pressure";
+import { clampRpm, fanSpec } from "./pressure";
 import { getSlots } from "./layout";
 import { sanitizeSettings, type Settings } from "./settings";
 import { sanitizeLooks, type Looks } from "./looks";
 import { sanitizeBuild, type Build } from "./build";
 import { findCpu } from "../data/cpus";
+import { findAio, findCooler, findTower } from "../data/coolers";
+import { findFan } from "../data/fans";
 
 /** Everything needed to rebuild one simulator setup. */
 export interface Setup {
@@ -122,10 +124,11 @@ function sanitizeConfig(raw: unknown): SavedConfig | null {
   };
 }
 
-function sanitizeSetup(r: Record<string, unknown>): Setup | null {
+export function sanitizeSetup(r: Record<string, unknown>): Setup | null {
   const caseProfile = allCases().find((c) => c.id === r.caseId);
   if (!caseProfile) return null;
   const slots = getSlots(caseProfile);
+  const build = sanitizeBuild(r.build, (id) => !!findCpu(id), (id) => !!findCooler(id));
   const slotIds = new Set(slots.map((s) => s.id));
 
   // Fans: known slot, valid direction, one fan per slot. Radiator fans are rebuilt below.
@@ -137,7 +140,11 @@ function sanitizeSetup(r: Record<string, unknown>): Setup | null {
     seen.add(f.slotId);
     // Files from before v0.4 have no RPM: those fans use the default speed.
     const fan: InstalledFan = { slotId: f.slotId, direction: f.direction };
-    if (typeof f.rpm === "number" && Number.isFinite(f.rpm)) fan.rpm = clampRpm(f.rpm);
+    if (typeof f.modelId === "string" && findFan(f.modelId)) fan.modelId = f.modelId;
+    if (typeof f.rpm === "number" && Number.isFinite(f.rpm)) {
+      const max = fanSpec({ ...fan, radiator: !!f.radiator }, build.coolerId).maxRpm;
+      fan.rpm = clampRpm(f.rpm, max);
+    }
     if (f.radiator) radiatorFans.set(f.slotId, fan);
     else fans.push(fan);
   }
@@ -155,9 +162,12 @@ function sanitizeSetup(r: Record<string, unknown>): Setup | null {
     cooler = { type: "aio", size, position };
     finalFans = mountAio(fans, slots, position, size).map((f) => {
       const saved = radiatorFans.get(f.slotId);
-      return f.radiator && saved ? { ...f, direction: saved.direction, ...(saved.rpm ? { rpm: saved.rpm } : {}) } : f;
+      return f.radiator && saved ? { ...saved, radiator: true } : f;
     });
   }
+  // The cooler model has to match the cooler type (and radiator size).
+  const matches = cooler.type === "tower" ? findTower(build.coolerId) : cooler.type === "aio" ? findAio(build.coolerId, cooler.size) : undefined;
+  if (!matches) delete build.coolerId;
 
   // GPU
   const g = (r.gpu ?? {}) as Record<string, unknown>;
@@ -168,8 +178,9 @@ function sanitizeSetup(r: Record<string, unknown>): Setup | null {
   };
   // A card from the database is kept only if this version knows it.
   if (typeof g.modelId === "string" && findGpu(g.modelId)) gpu.modelId = g.modelId;
+  if (g.vertical === true) gpu.vertical = true;
 
   const fanSpeed = typeof r.fanSpeed === "number" ? Math.min(1, Math.max(0.2, r.fanSpeed)) : 0.7;
 
-  return { caseId: caseProfile.id, fans: finalFans, gpu, cooler, fanSpeed, looks: sanitizeLooks(r.looks), build: sanitizeBuild(r.build, (id) => !!findCpu(id)) };
+  return { caseId: caseProfile.id, fans: finalFans, gpu, cooler, fanSpeed, looks: sanitizeLooks(r.looks), build };
 }

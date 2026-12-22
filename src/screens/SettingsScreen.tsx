@@ -90,6 +90,15 @@ export function SettingsScreen({ settings, onChange, onReset, onCheckNow }: Prop
             <span className="speed-value">{Math.round(settings.airAmount * 100)}%</span>
           </div>
         </Row>
+        <Row title={t("quality3d")} hint={t("quality3dHint")}>
+          <div className="segmented">
+            {(["high", "low"] as const).map((q) => (
+              <button key={q} className={settings.quality3d === q ? "active" : ""} onClick={() => onChange({ quality3d: q })}>
+                {t(q)}
+              </button>
+            ))}
+          </div>
+        </Row>
       </div>
 
       <h3>{t("updates")}</h3>

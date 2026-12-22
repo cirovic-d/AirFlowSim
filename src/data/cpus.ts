@@ -1,7 +1,7 @@
 import type { CpuModel } from "../types";
 import data from "./cpus.json";
 
-/** AMD processors, in the order of the list. */
+/** AMD (AM4, AM5) and Intel (LGA1700, LGA1851) processors, in the order of the list. */
 export const CPUS: CpuModel[] = data as CpuModel[];
 
 export function findCpu(id: string | undefined): CpuModel | undefined {
@@ -9,9 +9,10 @@ export function findCpu(id: string | undefined): CpuModel | undefined {
 }
 
 /**
- * AMD's socket power limit (PPT) = TDP × 1.35. This is the most the processor
- * draws at stock settings, used here as its power at 100 % load.
+ * The most the processor draws at stock settings, used here as its power at
+ * 100 % load. Intel publishes it (maximum turbo power); for AMD it's the socket
+ * power limit (PPT) = TDP × 1.35.
  */
 export function cpuMaxPower(cpu: CpuModel) {
-  return Math.round(cpu.tdpW * 1.35);
+  return cpu.maxW ?? Math.round(cpu.tdpW * 1.35);
 }

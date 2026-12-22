@@ -1,7 +1,7 @@
 import type { CaseProfile, CpuCooler, GpuConfig, InstalledFan, MountPosition, Slot } from "../types";
-import { getGpuFans, getGpuLength, getGpuThickness } from "./components";
+import { BOARD_Z, CARD_WIDTH, getGpuFans, getGpuThickness, gpuRect as placeGpu } from "./components";
 import { fanStrength } from "./pressure";
-import { FAN, GPU_X, INWARD, PCIE_Y, SOCKET, getShroud, inShroud, shroudTopAt, type Rect, type Shroud } from "./layout";
+import { FAN, INWARD, PCIE_Y, SOCKET, getShroud, inShroud, shroudTopAt, type Rect, type Shroud } from "./layout";
 
 // A lightweight visual airflow model, NOT a fluid simulation.
 // 1. A coarse grid stores an air direction for every cell. It is built once
@@ -19,11 +19,16 @@ export interface FlowScene {
   fans: InstalledFan[];
   gpu: GpuConfig;
   cooler: CpuCooler;
+  /** The AIO model, for the airflow of its fans. */
+  coolerId?: string;
   /** Top of the PCIe slot the card sits in (depends on the board size). Default: ATX. */
   pcieY?: number;
 }
 
-interface Particle {
+/** Points kept per particle for the 3D trails. */
+export const TRAIL = 14;
+
+export interface Particle {
   x: number;
   y: number;
   px: number;
@@ -42,6 +47,12 @@ interface Particle {
   gpuFan: number;
   /** Set while the particle travels through the GPU heatsink: where it comes out. */
   gpuExit: { x: number; y: number } | null;
+  /** Depth (0 = motherboard side, case width = glass), only moved for the 3D view. */
+  z: number;
+  /** Where across the case this particle likes to be, −1 … 1. */
+  lane: number;
+  /** Last positions (x, y, z, heat), newest first. Only filled for the 3D view. */
+  trail: number[];
 }
 
 interface Emitter {
@@ -77,30 +88,37 @@ export class AirflowEngine {
   fanSpeed = 0.7; // 0..1
   animationSpeed = 1; // time multiplier from Settings
   maxParticles = 330;
+  /** True for the 3D view: particles also move in depth and remember their trail. */
+  threeD = false;
   colors: { intake: RGB; exhaust: RGB } = { intake: hexToRgb("#3ad0f0"), exhaust: hexToRgb("#ff8a3d") };
 
+  particles: Particle[] = [];
+  gpuRect: Rect | null = null;
+  shroud: Shroud | null = null;
+  cpuHeatZone: Rect | null = null;
+
   private depth = 0;
+  private width = 0;
   private height = 0;
   private cols = 0;
   private rows = 0;
   private field = new Float32Array(0); // vx, vy per cell
   private obstacles: Rect[] = [];
-  private shroud: Shroud | null = null;
   private openings: Opening[] = [];
   private faceSinks: { x: number; y: number }[] = [];
-  private gpuRect: Rect | null = null;
   private gpuFanXs: number[] = [];
   private gpuFanHalf = 0;
   private gpuSegment = 0;
-  private cpuHeatZone: Rect | null = null;
+  private gpuZ: [number, number] = [0, 0];
   private emitters: Emitter[] = [];
-  private particles: Particle[] = [];
   private spawnBudget = 0;
 
   setScene(scene: FlowScene) {
     const { caseProfile, slots, fans } = scene;
     this.depth = caseProfile.dimensionsMm.depth;
     this.height = caseProfile.dimensionsMm.height;
+    this.width = caseProfile.dimensionsMm.width;
+    this.gpuZ = scene.gpu.vertical ? [this.width - 30 - getGpuThickness(scene.gpu), this.width - 15] : [BOARD_Z, BOARD_Z + CARD_WIDTH];
 
     const slotById = new Map(slots.map((s) => [s.id, s]));
     const placed = fans
@@ -110,8 +128,7 @@ export class AirflowEngine {
     // Obstacles the air goes around.
     this.shroud = getShroud(caseProfile);
     this.obstacles = [];
-    const gpuLength = getGpuLength(scene.gpu);
-    const gpuRect = gpuLength ? { x: GPU_X, y: (scene.pcieY ?? PCIE_Y) + 6, w: gpuLength, h: getGpuThickness(scene.gpu) } : null;
+    const gpuRect = placeGpu(caseProfile, scene.gpu, scene.pcieY ?? PCIE_Y);
     if (gpuRect) this.obstacles.push(gpuRect);
     this.gpuRect = gpuRect;
     this.gpuFanXs = [];
@@ -155,7 +172,7 @@ export class AirflowEngine {
           face,
           outside: !face,
           heat: fan.radiator ? 0.45 : 0,
-          weight: fanStrength(fan),
+          weight: fanStrength(fan, scene.coolerId),
         });
       }
     }
@@ -308,6 +325,32 @@ export class AirflowEngine {
     }
 
     this.particles = this.particles.filter((p) => p.age < p.life);
+    if (this.threeD) for (const p of this.particles) this.stepDepth(p, dt);
+  }
+
+  /** 3D only: moves a particle in depth and records its trail. */
+  private stepDepth(p: Particle, dt: number) {
+    const w = this.width;
+    const middle = Math.min(w / 2, 130); // where edge fans are mounted
+    let target = middle + p.lane * 46;
+    const g = this.gpuRect;
+    // Air at the graphics card has to pass between its two faces.
+    if (g && (p.gpuExit || p.gpuFan >= 0)) {
+      const [from, to] = this.gpuZ;
+      target = (from + to) / 2 + p.lane * (to - from) * 0.4;
+    }
+    let rate = 2.2;
+    for (const s of this.faceSinks) {
+      if ((p.x - s.x) ** 2 + (p.y - s.y) ** 2 < 90 * 90) {
+        target = 6; // out through a side fan next to the board
+        rate = 6;
+      }
+    }
+    p.z += (target - p.z) * Math.min(1, rate * dt);
+    p.z += Math.sin(p.age * 2.1 + p.seed * 1.7) * 6 * dt;
+    const heat = Math.min(1, p.heat + (0.3 * p.age) / p.life);
+    p.trail.unshift(p.x, p.y, p.z, heat);
+    if (p.trail.length > TRAIL * 4) p.trail.length = TRAIL * 4;
   }
 
   /**
@@ -397,8 +440,15 @@ export class AirflowEngine {
         heat: e.heat,
         gpuFan: -1,
         gpuExit: null,
+        ...this.startDepth(e),
       });
     }
+  }
+
+  private startDepth(e: Emitter): Pick<Particle, "z" | "lane" | "trail"> {
+    const lane = Math.random() * 2 - 1;
+    // Side fans blow in from the motherboard side; the others sit in the middle of their panel.
+    return { z: e.face ? -20 : Math.min(this.width / 2, 130) + lane * 50, lane, trail: [] };
   }
 
   /** Faster intake fans bring in more air, so they are picked more often. */
@@ -414,7 +464,7 @@ export class AirflowEngine {
 
   // ---------- Geometry helpers ----------
 
-  private isInside(x: number, y: number) {
+  isInside(x: number, y: number) {
     return x > 0 && x < this.depth && y > 0 && y < this.height;
   }
 
@@ -422,7 +472,7 @@ export class AirflowEngine {
     return Math.max(-x, x - this.depth, -y, y - this.height, 0);
   }
 
-  private hitsObstacle(x: number, y: number) {
+  hitsObstacle(x: number, y: number) {
     if (this.shroud && inShroud(this.shroud, x, y)) return true;
     return this.obstacles.some((r) => x > r.x && x < r.x + r.w && y > r.y && y < r.y + r.h);
   }
@@ -435,6 +485,16 @@ export class AirflowEngine {
     else if (y <= 0) [wall, along] = ["top", x];
     else [wall, along] = ["bottom", x];
     return this.openings.some((o) => o.position === wall && along >= o.from && along <= o.to);
+  }
+
+  /** Air direction (relative speed) at a point, for the heat map. */
+  velocity(x: number, y: number) {
+    return this.sample(x, y);
+  }
+
+  /** Intake fan openings: where fresh air enters. */
+  get intakes() {
+    return this.emitters.map((e) => ({ x: e.face ? e.x : e.x + e.dx * 50, y: e.face ? e.y : e.y + e.dy * 50, face: e.face, dx: e.dx, dy: e.dy, heat: e.heat }));
   }
 
   /** Air direction at a point, blended from the four nearest grid cells (smooth paths). */
@@ -480,7 +540,7 @@ export class AirflowEngine {
           const ry = y - slot.cy;
           const r2 = rx * rx + ry * ry + 40 * 40;
           // Fan speed (RPM) scales how hard this fan pushes or pulls.
-          const sign = (fan.direction === "intake" ? 1 : -1) * fanStrength(fan);
+          const sign = (fan.direction === "intake" ? 1 : -1) * fanStrength(fan, scene.coolerId);
           const [dx, dy] = INWARD[slot.position];
 
           if (slot.position === "side") {
@@ -494,7 +554,7 @@ export class AirflowEngine {
           const along = rx * dx + ry * dy;
           const lateral = Math.abs(rx * dy - ry * dx);
           if (along > -10) {
-            const reach = (fan.direction === "intake" ? 230 : 170) * (0.6 + 0.4 * fanStrength(fan));
+            const reach = (fan.direction === "intake" ? 230 : 170) * (0.6 + 0.4 * Math.min(2, fanStrength(fan, scene.coolerId)));
             const jet = Math.exp(-along / reach) * Math.exp(-((lateral / 75) ** 2));
             vx += sign * dx * jet;
             vy += sign * dy * jet;

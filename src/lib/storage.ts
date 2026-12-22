@@ -47,6 +47,29 @@ export async function exportTextFile(fileName: string, content: string): Promise
   return true;
 }
 
+/** Pages shown inside another site (the browser version on claude.ai) can't start downloads. */
+export const canSaveFiles = isTauri() || (typeof window !== "undefined" && window.self === window.top);
+
+/** Saves a picture as PNG. Returns false if the user cancelled. */
+export async function savePng(fileName: string, canvas: HTMLCanvasElement): Promise<boolean> {
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
+  if (!blob) throw new Error("no image");
+  if (isTauri()) {
+    const { save } = await import("@tauri-apps/plugin-dialog");
+    const path = await save({ defaultPath: fileName, filters: [{ name: "PNG", extensions: ["png"] }] });
+    if (!path) return false;
+    await invoke("write_binary_file", { path, content: Array.from(new Uint8Array(await blob.arrayBuffer())) });
+    return true;
+  }
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = fileName;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  return true;
+}
+
 /** Lets the user pick a JSON file and returns its text, or null if cancelled. */
 export async function importTextFile(): Promise<string | null> {
   if (isTauri()) {

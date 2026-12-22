@@ -1,7 +1,7 @@
 /** On/off switch. */
-export function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ value, onChange, label }: { value: boolean; onChange: (v: boolean) => void; label?: string }) {
   return (
-    <button type="button" role="switch" aria-checked={value} className={"toggle" + (value ? " on" : "")} onClick={() => onChange(!value)}>
+    <button type="button" role="switch" aria-checked={value} aria-label={label} className={"toggle" + (value ? " on" : "")} onClick={() => onChange(!value)}>
       <span />
     </button>
   );

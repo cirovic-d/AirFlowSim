@@ -10,14 +10,17 @@ interface Props {
   onOpen: (config: SavedConfig) => void;
   onDelete: (id: string) => void;
   onImport: (config: SavedConfig) => void;
+  /** Opens a shared link or code; false when it isn't valid. */
+  onOpenCode: (text: string) => Promise<boolean>;
 }
 
 type Message = { kind: "ok" | "error"; text: string } | null;
 
-export function SavedScreen({ configs, onOpen, onDelete, onImport }: Props) {
+export function SavedScreen({ configs, onOpen, onDelete, onImport, onOpenCode }: Props) {
   const t = useT();
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [message, setMessage] = useState<Message>(null);
+  const [code, setCode] = useState<string | null>(null); // null = the box is closed
 
   async function handleImport() {
     try {
@@ -45,10 +48,30 @@ export function SavedScreen({ configs, onOpen, onDelete, onImport }: Props) {
     <div className="page">
       <div className="page-header">
         <h1>{t("navSaved")}</h1>
-        <button className="btn" onClick={handleImport}>
-          {t("importJson")}
-        </button>
+        <div className="header-actions">
+          <button className="btn" onClick={() => setCode(code === null ? "" : null)}>
+            {t("openCode")}
+          </button>
+          <button className="btn" onClick={handleImport}>
+            {t("importJson")}
+          </button>
+        </div>
       </div>
+
+      {code !== null && (
+        <form
+          className="code-row"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!(await onOpenCode(code))) setMessage({ kind: "error", text: t("codeInvalid") });
+          }}
+        >
+          <input className="search" autoFocus placeholder={t("openCodeHint")} aria-label={t("openCode")} value={code} onChange={(e) => setCode(e.target.value)} />
+          <button className="btn primary" type="submit" disabled={!code.trim()}>
+            {t("open")}
+          </button>
+        </form>
+      )}
 
       {message && <p className={"message " + message.kind}>{message.text}</p>}
 
@@ -60,7 +83,7 @@ export function SavedScreen({ configs, onOpen, onDelete, onImport }: Props) {
       ) : (
         <ul className="config-list">
           {configs.map((config) => {
-            const stats = getFanStats(config.fans);
+            const stats = getFanStats(config.fans, config.build.coolerId);
             return (
               <li key={config.id} className="config-card">
                 <div className="config-info">

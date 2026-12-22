@@ -1,5 +1,6 @@
 import type { CpuCooler, Slot } from "../types";
 import { FAN, FAN_THICK, INWARD, SOCKET } from "../lib/layout";
+import { findTower } from "../data/coolers";
 import { useT } from "../lib/i18n";
 import { Arrow, EdgeFanShape, FaceFanShape } from "./FanShapes";
 
@@ -10,36 +11,53 @@ const CY = SOCKET.y + SOCKET.size / 2;
 interface Props {
   cooler: CpuCooler;
   radSlots: Slot[];
+  coolerId?: string;
   onToggleTower: () => void;
 }
 
-export function CoolerView({ cooler, radSlots, onToggleTower }: Props) {
-  if (cooler.type === "tower") return <Tower direction={cooler.direction} onToggle={onToggleTower} />;
+export function CoolerView({ cooler, radSlots, coolerId, onToggleTower }: Props) {
+  if (cooler.type === "tower") return <Tower direction={cooler.direction} coolerId={coolerId} onToggle={onToggleTower} />;
   if (cooler.type === "wraith") return <Wraith />;
   return <Pump radSlots={radSlots} />;
 }
 
-/** Tower cooler: fin stack on the socket with one fan on its front side. */
-function Tower({ direction, onToggle }: { direction: "rear" | "front"; onToggle: () => void }) {
+/** Tower cooler: one or two fin stacks on the socket with one or two fans, as on the picked model. */
+function Tower({ direction, coolerId, onToggle }: { direction: "rear" | "front"; coolerId?: string; onToggle: () => void }) {
   const t = useT();
-  const fanX = CX + 25;
+  const model = findTower(coolerId);
+  const twin = model?.towers === 2;
+  const depth = twin ? 42 : 50; // of one fin stack, rear to front
+  const stacks = twin ? [CX - 12.5 - depth / 2, CX + 12.5 + depth / 2] : [CX];
+  const front = twin ? CX + 12.5 + depth : CX + depth / 2; // front face of the fins
+  const back = twin ? CX - 12.5 - depth : CX - depth / 2;
+  const twoFans = model?.fans === 2;
+  // Center lines of the fans: in front, and between the stacks or behind them.
+  const fans = twin ? (twoFans ? [CX, front + FAN_THICK / 2] : [CX]) : twoFans ? [front + FAN_THICK / 2, back - FAN_THICK / 2] : [front + FAN_THICK / 2];
+  const left = Math.min(back, ...fans.map((x) => x - FAN_THICK / 2));
+  const right = Math.max(front, ...fans.map((x) => x + FAN_THICK / 2));
   const label = `${t("towerCooler")}: ${t(direction === "rear" ? "towardRear" : "towardFront")} – ${t("clickToToggle")}`;
 
   return (
     <g className="cpu-cooler" onClick={onToggle} role="button" aria-label={label}>
       <title>{label}</title>
       {/* Heat pipe ends sticking out of the top of the fin stack */}
-      {[-17, -6, 6, 17].map((d) => (
-        <rect key={d} className="heatpipe" x={CX + d - 2.5} y={CY - 81} width="5" height="8" rx="2.5" />
+      {stacks.map((x) => (
+        <g key={x}>
+          {[-15, -5, 5, 15].map((d) => (
+            <rect key={d} className="heatpipe" x={x + d - 2.5} y={CY - 81} width="5" height="8" rx="2.5" />
+          ))}
+          <rect className="heatsink" x={x - depth / 2} y={CY - 75} width={depth} height="150" rx="3" />
+          <rect className="fins-h" x={x - depth / 2} y={CY - 75} width={depth} height="150" rx="3" />
+          <rect className="cooler-cap" x={x - depth / 2 - 1} y={CY - 77} width={depth + 2} height="6" rx="2" />
+        </g>
       ))}
-      <rect className="heatsink" x={CX - 25} y={CY - 75} width="50" height="150" rx="3" />
-      <rect className="fins-h" x={CX - 25} y={CY - 75} width="50" height="150" rx="3" />
-      <rect className="cooler-cap" x={CX - 26} y={CY - 77} width="52" height="6" rx="2" />
-      <EdgeFanShape cx={fanX + FAN_THICK / 2} cy={CY} vertical thick={FAN_THICK} />
+      {fans.map((x) => (
+        <EdgeFanShape key={x} cx={x} cy={CY} vertical thick={FAN_THICK} />
+      ))}
       {direction === "rear" ? (
-        <Arrow x1={CX - 32} y1={CY} x2={CX - 60} y2={CY} />
+        <Arrow x1={left - 6} y1={CY} x2={left - 32} y2={CY} />
       ) : (
-        <Arrow x1={fanX + FAN_THICK + 6} y1={CY} x2={fanX + FAN_THICK + 34} y2={CY} />
+        <Arrow x1={right + 6} y1={CY} x2={right + 34} y2={CY} />
       )}
     </g>
   );

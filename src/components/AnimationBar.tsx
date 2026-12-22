@@ -9,9 +9,11 @@ interface Props {
   onFanSpeed: (speed: number) => void;
   airAmount: number;
   onAirAmount: (amount: number) => void;
+  hint: string;
+  onHelp: () => void;
 }
 
-export function AnimationBar({ playing, onPlaying, onRestart, fanSpeed, onFanSpeed, airAmount, onAirAmount }: Props) {
+export function AnimationBar({ playing, onPlaying, onRestart, fanSpeed, onFanSpeed, airAmount, onAirAmount, hint, onHelp }: Props) {
   const t = useT();
 
   return (
@@ -44,7 +46,10 @@ export function AnimationBar({ playing, onPlaying, onRestart, fanSpeed, onFanSpe
         onChange={onAirAmount}
       />
 
-      <span className="anim-hint">{t("interactionHint")}</span>
+      <span className="anim-hint" title={hint}>{hint}</span>
+      <button className="btn icon help" onClick={onHelp} title={t("shortcuts")} aria-label={t("shortcuts")}>
+        ?
+      </button>
     </div>
   );
 }

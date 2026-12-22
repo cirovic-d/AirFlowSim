@@ -1,5 +1,7 @@
 import type { CaseProfile } from "../types";
-import { SWATCHES, type Looks } from "../lib/looks";
+import { SWATCHES, type FanLight, type Looks } from "../lib/looks";
+import type { Calibration, SimInput, ThermalResult } from "../lib/thermal";
+import { CalibrationPanel } from "./CalibrationPanel";
 import { BOARD_FORMATS, BOARD_SIZES, LIMITS, PSU_WATTS, boardFit, type BoardFormat, type Build } from "../lib/build";
 import { useT, type TKey } from "../lib/i18n";
 import { ColorPicker, NumberField, Toggle } from "./Controls";
@@ -11,10 +13,13 @@ interface Props {
   onChange: (looks: Looks) => void;
   build: Build;
   onBuild: (patch: Partial<Build>) => void;
+  input: SimInput;
+  thermal: ThermalResult;
+  onCalibration: (calibration: Calibration) => void;
 }
 
 /** Motherboard size, power supply and the colors of the parts. */
-export function LooksPanel({ caseProfile, looks, onChange, build, onBuild }: Props) {
+export function LooksPanel({ caseProfile, looks, onChange, build, onBuild, input, thermal, onCalibration }: Props) {
   const t = useT();
   const set = (patch: Partial<Looks>) => onChange({ ...looks, ...patch });
   const fit = boardFit(caseProfile, build.board);
@@ -67,10 +72,23 @@ export function LooksPanel({ caseProfile, looks, onChange, build, onBuild }: Pro
       </div>
       <p className="note">{t("psuNote")}</p>
 
+      <CalibrationPanel input={input} thermal={thermal} onChange={onCalibration} />
+
       <h2 className="section-gap">{t("tabLooks")}</h2>
       <ColorRow label="caseColor" value={looks.caseColor} onChange={(caseColor) => set({ caseColor })} />
       <ColorRow label="gpuColor" value={looks.gpuColor} onChange={(gpuColor) => set({ gpuColor })} />
       <ColorRow label="boardColor" value={looks.boardColor} onChange={(boardColor) => set({ boardColor })} />
+
+      <h3>{t("fanLight")}</h3>
+      <Segmented
+        value={looks.fanLight}
+        onChange={(fanLight: FanLight) => set({ fanLight })}
+        options={[
+          { value: "off", label: t("lightOff") },
+          { value: "flow", label: t("lightFlow") },
+          { value: "rainbow", label: t("lightRainbow") },
+        ]}
+      />
 
       <h3>{t("memory")}</h3>
       <div className="look-row">
@@ -86,6 +104,11 @@ export function LooksPanel({ caseProfile, looks, onChange, build, onBuild }: Pro
           />
         </div>
       </div>
+      <div className="look-row">
+        <span className="muted">{t("ramHeight")}</span>
+        <NumberField value={build.ramHeight} min={LIMITS.ramHeight[0]} max={LIMITS.ramHeight[1]} unit="mm" onChange={(ramHeight) => onBuild({ ramHeight })} />
+      </div>
+      <p className="note">{t("ramHeightNote")}</p>
       <div className="look-row">
         <span className="muted">{t("ramRgb")}</span>
         <Toggle value={looks.ramRgb} onChange={(ramRgb) => set({ ramRgb })} />

@@ -5,6 +5,7 @@ import { Segmented } from "./Segmented";
 import { LoadSlider, NumberField } from "./Controls";
 import { CPUS, cpuMaxPower, findCpu } from "../data/cpus";
 import { LIMITS, type Build } from "../lib/build";
+import { AIOS, TOWERS, findCooler } from "../data/coolers";
 import { externalLinkProps } from "../lib/updates";
 
 interface Props {
@@ -30,6 +31,14 @@ export function CpuPanel(props: Props) {
   const slotById = new Map(props.slots.map((s) => [s.id, s]));
 
   const cpu = findCpu(props.build.cpuId);
+  const coolerModel = findCooler(props.build.coolerId);
+  const coolerOptions = cooler.type === "tower" ? TOWERS : cooler.type === "aio" ? AIOS.filter((a) => a.sizes.includes(cooler.size)) : [];
+
+  function pickCooler(id: string) {
+    const model = findCooler(id);
+    // A tower's height comes from its spec sheet.
+    props.onBuild({ coolerId: model?.id, ...(model?.type === "tower" ? { towerHeight: model.heightMm } : {}) });
+  }
 
   return (
     <section>
@@ -40,10 +49,14 @@ export function CpuPanel(props: Props) {
         onChange={(e) => props.onBuild({ cpuId: e.target.value || undefined })}
       >
         <option value="">{t("noCpu")}</option>
-        {CPUS.map((c) => (
-          <option key={c.id} value={c.id}>
-            {c.name} ({c.socket})
-          </option>
+        {(["AMD", "Intel"] as const).map((vendor) => (
+          <optgroup key={vendor} label={vendor}>
+            {CPUS.filter((c) => c.vendor === vendor).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name} ({c.socket})
+              </option>
+            ))}
+          </optgroup>
         ))}
       </select>
       {cpu && (
@@ -68,6 +81,28 @@ export function CpuPanel(props: Props) {
         ]}
       />
       {aioSizes.length === 0 && <p className="note">{t("aioUnsupported")}</p>}
+
+      {coolerOptions.length > 0 && (
+        <>
+          <h3>{t("coolerModel")}</h3>
+          <select className="select cooler-select" value={props.build.coolerId ?? ""} onChange={(e) => pickCooler(e.target.value)}>
+            <option value="">{t("coolerTypical")}</option>
+            {coolerOptions.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.name}
+              </option>
+            ))}
+          </select>
+          {coolerModel && (
+            <p className="note">
+              {coolerModel.type === "tower" ? `${coolerModel.heightMm} mm · ` : coolerModel.radiatorMm ? `${coolerModel.radiatorMm} mm · ` : ""}
+              {coolerModel.maxRpm} RPM{coolerModel.noiseDba ? ` · ${coolerModel.noiseDba} dBA` : ""} · {t("coolerSource")}{" "}
+              <a {...externalLinkProps(coolerModel.sources[0])}>{new URL(coolerModel.sources[0]).hostname.replace("www.", "")}</a>
+            </p>
+          )}
+          {cooler.type === "aio" && coolerModel && <p className="note">{t("aioFansNote")}</p>}
+        </>
+      )}
 
       {cooler.type === "aio" && (
         <>
@@ -137,7 +172,8 @@ export function CpuPanel(props: Props) {
               min={LIMITS.towerHeight[0]}
               max={LIMITS.towerHeight[1]}
               unit="mm"
-              onChange={(towerHeight) => props.onBuild({ towerHeight })}
+              // A height typed by hand means it's not the picked model anymore.
+              onChange={(towerHeight) => towerHeight !== props.build.towerHeight && props.onBuild({ towerHeight, coolerId: undefined })}
             />
           </div>
           <p className="note">{t("coolerHeightNote").replace("{max}", String(props.caseProfile.clearanceMm.cpuCoolerMaxHeight))}</p>

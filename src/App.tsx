@@ -11,6 +11,8 @@ import { Sidebar } from "./components/Sidebar";
 import { CaseEditor } from "./components/CaseEditor";
 import { SimulatorScreen } from "./screens/SimulatorScreen";
 import { SavedScreen } from "./screens/SavedScreen";
+import { CompareScreen } from "./screens/CompareScreen";
+import { decodeSetup } from "./lib/share";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { AboutScreen } from "./screens/OtherScreens";
 
@@ -37,6 +39,8 @@ export default function App() {
   // remounts the simulator so it picks it up.
   const [initial, setInitial] = useState<Setup | null>(null);
   const [simKey, setSimKey] = useState(0);
+  /** What the simulator shows right now, for the Compare screen. */
+  const [current, setCurrent] = useState<Setup | null>(null);
 
   // Custom case editor: null = closed, "new" = new case, otherwise the case being edited.
   const [editor, setEditor] = useState<"new" | CaseProfile | null>(null);
@@ -67,6 +71,17 @@ export default function App() {
     }, 300);
     return () => clearTimeout(timer);
   }, [customCases, configs, settings, loaded]);
+
+  // A shared link opens its build (the browser version, address ending in #s-…).
+  useEffect(() => {
+    if (!loaded) return;
+    const read = () => {
+      if (window.location.hash.length > 3) openShared(window.location.hash);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, [loaded]);
 
   // Check for updates once, after the saved settings are known.
   useEffect(() => {
@@ -127,13 +142,27 @@ export default function App() {
     setConfigs((prev) => [config, ...prev]);
   }
 
+  function openSetup(setup: Setup) {
+    setInitial(setup);
+    setCaseId(setup.caseId);
+    setSimKey((k) => k + 1);
+    setScreen("simulator");
+  }
+
+  /** Opens a build from a link or code. False when it isn't valid. */
+  async function openShared(text: string): Promise<boolean> {
+    const shared = await decodeSetup(text);
+    if (!shared) return false;
+    const { newCase } = shared;
+    if (newCase) setCustomCaseList((prev) => (prev.some((c) => c.id === newCase.id) ? prev : [...prev, newCase]));
+    openSetup(shared.setup);
+    return true;
+  }
+
   function openConfig(config: SavedConfig) {
     // The airflow colors are part of a configuration, so opening one applies them.
     updateSettings({ intakeColor: config.colors.intake, exhaustColor: config.colors.exhaust });
-    setInitial(config);
-    setCaseId(config.caseId);
-    setSimKey((k) => k + 1);
-    setScreen("simulator");
+    openSetup(config);
   }
 
   // Airflow colors are also used by the CSS (fan outlines, legend dots).
@@ -162,13 +191,17 @@ export default function App() {
               onSave={saveConfig}
               settings={settings}
               onAirAmount={(airAmount) => updateSettings({ airAmount })}
+              onCalibration={(calibration) => updateSettings({ calibration })}
+              onChange={setCurrent}
             />
           </div>
+          {screen === "compare" && current && <CompareScreen current={current} configs={configs} settings={settings} onOpen={openSetup} />}
           {screen === "saved" && (
             <SavedScreen
               configs={configs}
               onOpen={openConfig}
               onDelete={(id) => setConfigs((prev) => prev.filter((c) => c.id !== id))}
+              onOpenCode={openShared}
               onImport={(config) => setConfigs((prev) => [config, ...prev])}
             />
           )}
@@ -176,7 +209,7 @@ export default function App() {
             <SettingsScreen
               settings={settings}
               onChange={updateSettings}
-              onReset={() => setSettings(DEFAULT_SETTINGS)}
+              onReset={() => setSettings({ ...DEFAULT_SETTINGS, calibration: settings.calibration })}
               onCheckNow={checkNow}
             />
           )}

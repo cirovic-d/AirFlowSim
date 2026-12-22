@@ -1,11 +1,11 @@
 import { useState } from "react";
 import type { CaseProfile, CpuCooler, GpuConfig, GpuModel, GpuSize } from "../types";
-import { GPU_MAX_LENGTH, GPU_MIN_LENGTH, GPU_PRESETS, getGpuFit, getGpuLength } from "../lib/components";
+import { GPU_MAX_LENGTH, GPU_MIN_LENGTH, GPU_PRESETS, getGpuFit, getGpuLength, verticalGap } from "../lib/components";
 import { findGpu, gpuName, searchGpus } from "../data/gpus";
 import { useT } from "../lib/i18n";
 import { externalLinkProps } from "../lib/updates";
 import { Segmented } from "./Segmented";
-import { LoadSlider } from "./Controls";
+import { LoadSlider, Toggle } from "./Controls";
 
 interface Props {
   caseProfile: CaseProfile;
@@ -125,6 +125,12 @@ export function GpuPanel({ caseProfile, gpu, cooler, onChange, load, onLoad }: P
         </>
       )}
 
+      <div className="look-row section-row">
+        <span className="muted">{t("verticalGpu")}</span>
+        <Toggle value={!!gpu.vertical} onChange={(vertical) => onChange({ ...gpu, vertical })} label={t("verticalGpu")} />
+      </div>
+      {gpu.vertical && <p className="note">{t("verticalGpuNote").replace("{gap}", String(Math.max(0, verticalGap(caseProfile, gpu))))}</p>}
+
       <LoadSlider label={t("gpuLoad")} value={load} onChange={onLoad} />
       {model ? (
         <p className="note">
@@ -155,6 +161,8 @@ export function GpuPanel({ caseProfile, gpu, cooler, onChange, load, onLoad }: P
               <a {...externalLinkProps(url)}>{new URL(url).hostname.replace("www.", "")}</a>
             </span>
           ))}
+          {/* Cards taken from BuildCores OpenDB only have a slot count, not a thickness in mm. */}
+          {model.powerSource.includes("buildcores") && <> · {t("gpuThicknessNote")}</>}
         </p>
       )}
     </section>

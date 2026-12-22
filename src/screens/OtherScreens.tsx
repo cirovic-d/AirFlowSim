@@ -13,6 +13,11 @@ export function AboutScreen() {
         <div>
           <div className="setting-title">PC Airflow Simulator</div>
           <p className="muted">{t("aboutText")}</p>
+          <p className="note">
+            {t("aboutData")}{" "}
+            <a {...externalLinkProps("https://github.com/buildcores/buildcores-open-db")}>BuildCores OpenDB</a> (
+            <a {...externalLinkProps("https://creativecommons.org/licenses/by-nc-sa/4.0/")}>CC BY-NC-SA 4.0</a>).
+          </p>
           <dl className="spec-list">
             <div className="spec-row">
               <dt>{t("version")}</dt>

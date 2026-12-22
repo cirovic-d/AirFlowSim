@@ -1,6 +1,6 @@
 import type { AioSize, CaseProfile, GpuConfig, GpuSize, InstalledFan, MountPosition, Slot } from "../types";
 import { findGpu } from "../data/gpus";
-import { GPU_THICK } from "./layout";
+import { GPU_THICK, GPU_X, SHROUD_HEIGHT, type Rect } from "./layout";
 
 // ---------- GPU ----------
 
@@ -25,7 +25,6 @@ export function getGpuLength(gpu: GpuConfig): number | null {
   return ok ? gpu.customLength : null;
 }
 
-/** Number of fans on the card (a database card can have 4). */
 /** Card with a flow-through cooler (one fan on each side), only for cards from the list. */
 export function isFlowThrough(gpu: GpuConfig): boolean {
   return !!findGpu(gpu.modelId)?.flowThrough;
@@ -36,6 +35,7 @@ export function gpuConnectorX(gpu: GpuConfig, length: number): number {
   return isFlowThrough(gpu) ? length / getGpuFans(gpu) - 10 : length * 0.62;
 }
 
+/** Number of fans on the card (a database card can have 4). */
 export function getGpuFans(gpu: GpuConfig): number {
   return findGpu(gpu.modelId)?.fans ?? gpu.fans;
 }
@@ -44,6 +44,29 @@ export function getGpuFans(gpu: GpuConfig): number {
 export function getGpuThickness(gpu: GpuConfig): number {
   const model = findGpu(gpu.modelId);
   return model ? Math.min(80, Math.max(36, model.thicknessMm)) : GPU_THICK;
+}
+
+/** Height of a card (how far it sticks out from the board), mm. A typical value: makers list 110–150 mm. */
+export const CARD_WIDTH = 125;
+
+/** Where the card sits in the side view. A vertical card faces the glass, so its wide side is visible. */
+export function gpuRect(c: CaseProfile, gpu: GpuConfig, slotY: number): Rect | null {
+  const w = getGpuLength(gpu);
+  if (w === null) return null;
+  if (!gpu.vertical) return { x: GPU_X, y: slotY + 6, w, h: getGpuThickness(gpu) };
+  const floor = c.dimensionsMm.height - (c.shroud?.none ? 20 : SHROUD_HEIGHT) - 6;
+  return { x: GPU_X, y: Math.min(slotY + 12, floor - CARD_WIDTH), w, h: CARD_WIDTH };
+}
+
+export const BOARD_Z = 22; // motherboard surface to the right side panel, mm
+const RISER = 50; // room a vertical bracket needs between the board and the card, mm
+
+/**
+ * Room between a vertical card's fans and the glass, mm. The board-to-glass
+ * distance comes from the case's CPU cooler limit.
+ */
+export function verticalGap(c: CaseProfile, gpu: GpuConfig): number {
+  return Math.round(c.clearanceMm.cpuCoolerMaxHeight - RISER - getGpuThickness(gpu));
 }
 
 export type GpuFit = "compatible" | "incompatible" | "unknown";

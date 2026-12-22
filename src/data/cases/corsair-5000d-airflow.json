@@ -21,6 +21,7 @@
     ],
     "eatxMaxWidth": 277
   },
+  "verticalSlots": 2,
   "frontPanel": "mesh",
   "fanMounts": {
     "front": {

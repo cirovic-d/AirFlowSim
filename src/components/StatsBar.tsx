@@ -1,6 +1,6 @@
 import type { InstalledFan } from "../types";
 import { getFanStats } from "../lib/pressure";
-import type { Check } from "../lib/compat";
+import { countProblems, type Check } from "../lib/compat";
 import { scoreLabel, type ThermalResult } from "../lib/thermal";
 import { LIMITS } from "../lib/build";
 import { useT } from "../lib/i18n";
@@ -11,12 +11,14 @@ interface Props {
   thermal: ThermalResult;
   ambient: number;
   onAmbient: (v: number) => void;
+  coolerId?: string;
 }
 
-export function StatsBar({ fans, checks, thermal, ambient, onAmbient }: Props) {
+export function StatsBar({ fans, checks, thermal, ambient, onAmbient, coolerId }: Props) {
   const t = useT();
-  const stats = getFanStats(fans);
-  const problems = checks.filter((c) => c.fit === "incompatible").length;
+  const stats = getFanStats(fans, coolerId);
+  const problems = countProblems(checks);
+  const warnings = checks.filter((c) => c.fit === "unknown").length;
   const ready = thermal.missing.length === 0;
 
   return (
@@ -33,6 +35,14 @@ export function StatsBar({ fans, checks, thermal, ambient, onAmbient }: Props) {
           <span className="stat-label">{t("compatibility")}</span>
           <span className={"stat-value " + (problems ? "fit-incompatible" : "fit-compatible")}>
             {problems ? t("problems").replace("{n}", String(problems)) : t("allOk")}
+            {warnings > 0 && <small className="muted"> {t("warnings").replace("{n}", String(warnings))}</small>}
+          </span>
+        </div>
+        <div className="stat" title={t("noiseNote")}>
+          <span className="stat-label">{t("noise")} ≈</span>
+          <span className="stat-value">
+            {Math.round(thermal.noise)} dBA
+            {thermal.curvePct !== null && <small className="muted"> {t("curveNow").replace("{p}", String(thermal.curvePct))}</small>}
           </span>
         </div>
       </div>
@@ -55,8 +65,8 @@ export function StatsBar({ fans, checks, thermal, ambient, onAmbient }: Props) {
         {ready && (
           <>
             <Temp label={t("caseAir")} value={thermal.caseAir} spread={thermal.spread(thermal.caseAir)} />
-            <Temp label="GPU" value={thermal.gpu} spread={thermal.spread(thermal.gpu)} hot={thermal.gpu >= 85} />
-            <Temp label="CPU" value={thermal.cpu} spread={thermal.spread(thermal.cpu)} hot={thermal.cpu >= thermal.cpuTjmax - 3} />
+            <Temp label="GPU" value={thermal.gpu} spread={thermal.spread(thermal.gpu)} hot={thermal.gpu >= 85} calibrated={thermal.calibrated.gpu} />
+            <Temp label="CPU" value={thermal.cpu} spread={thermal.spread(thermal.cpu)} hot={thermal.cpu >= thermal.cpuTjmax - 3} calibrated={thermal.calibrated.cpu} />
           </>
         )}
         <div className="stat ambient">
@@ -89,10 +99,13 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
   );
 }
 
-function Temp({ label, value, spread, hot }: { label: string; value: number; spread: number; hot?: boolean }) {
+function Temp({ label, value, spread, hot, calibrated }: { label: string; value: number; spread: number; hot?: boolean; calibrated?: boolean }) {
+  const t = useT();
   return (
     <div className="stat">
-      <span className="stat-label">{label} ≈</span>
+      <span className="stat-label">
+        {label} ≈{calibrated && <span className="tag">{t("calibratedTag")}</span>}
+      </span>
       <span className={"stat-value" + (hot ? " hot" : "")}>
         {Math.round(value)} °C <small className="muted">±{spread}</small>
       </span>

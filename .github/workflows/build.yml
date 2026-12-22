@@ -31,6 +31,9 @@ jobs:
 
       - run: npm ci
 
+      # Checks every case and part in the database, and the calculations.
+      - run: npm test
+
       - name: Is this a new version?
         id: release
         shell: pwsh

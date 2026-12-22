@@ -1,6 +1,6 @@
 import type { CaseProfile, GpuConfig } from "../types";
 import { getGpuFans, getGpuFit, getGpuLength, getGpuThickness, gpuConnectorX, isFlowThrough } from "../lib/components";
-import { GPU_X as BRACKET_X } from "../lib/layout";
+import { GPU_X as BRACKET_X, type Rect } from "../lib/layout";
 import { shade } from "../lib/looks";
 import { Arrow } from "./FanShapes";
 
@@ -8,20 +8,22 @@ import { Arrow } from "./FanShapes";
  * Graphics card seen from the side: backplate on top, heatsink fins in the
  * middle, the colored shroud with its fans on the underside. No logos.
  */
-export function GpuView(props: { caseProfile: CaseProfile; gpu: GpuConfig; color: string; slotY: number }) {
-  const { caseProfile, gpu, color, slotY } = props;
+export function GpuView(props: { caseProfile: CaseProfile; gpu: GpuConfig; color: string; rect: Rect | null }) {
+  const { caseProfile, gpu, color, rect } = props;
   const length = getGpuLength(gpu);
-  if (length === null) return null;
+  if (length === null || !rect) return null;
 
   const fit = getGpuFit(caseProfile, gpu);
   const max = caseProfile.clearanceMm.gpuMaxLength;
-  const y = slotY + 6;
+  const y = rect.y;
   const fans = getGpuFans(gpu);
   const thick = getGpuThickness(gpu);
   const segment = length / fans;
   const fanWidth = Math.min(92, segment - 10);
   const x0 = BRACKET_X;
   const x1 = BRACKET_X + length;
+
+  if (gpu.vertical) return <VerticalCard rect={rect} fans={fans} fit={fit} color={color} max={max} />;
 
   // Layers from top to bottom: backplate, PCB, fins, shroud.
   const plateH = 3;
@@ -79,6 +81,43 @@ export function GpuView(props: { caseProfile: CaseProfile; gpu: GpuConfig; color
         <g className="gpu-limit">
           <path d={`M${BRACKET_X + max} ${y - 22}V${y + thick + 22}`} />
           <text x={BRACKET_X + max - 4} y={y - 26}>
+            max {max} mm
+          </text>
+        </g>
+      )}
+    </g>
+  );
+}
+
+/** A vertical card: its fan side faces the glass, so we look straight at it. */
+function VerticalCard({ rect, fans, fit, color, max }: { rect: Rect; fans: number; fit: string; color: string; max: number }) {
+  const { x, y, w, h } = rect;
+  const segment = w / fans;
+  const r = Math.min(48, segment / 2 - 5, h / 2 - 8);
+  return (
+    <g className={"gpu " + fit}>
+      <rect className="gpu-bracket" x="0" y={y - 4} width={x + 2} height={h + 8} rx="1" />
+      <rect className="gpu-body" x={x} y={y} width={w} height={h} rx="10" />
+      <rect className="gpu-shroud" x={x + 2} y={y + 2} width={w - 4} height={h - 4} rx="9" fill={color} />
+      <path className="gpu-accent" stroke={shade(color, 0.3)} d={`M${x + 16} ${y + 9}H${x + w - 30}`} />
+      {Array.from({ length: fans }, (_, i) => {
+        const cx = x + segment * (i + 0.5);
+        const cy = y + h / 2;
+        return (
+          <g key={i} transform={`translate(${cx} ${cy})`}>
+            <circle className="gpu-fan" r={r} />
+            {Array.from({ length: 9 }, (_, k) => (
+              <path key={k} className="gpu-blade" transform={`rotate(${k * 40}) scale(${r / 52})`} d="M0 -14 C 18 -22, 30 -34, 22 -49 C 12 -40, 4 -30, 0 -14Z" />
+            ))}
+            <circle className="gpu-fan-hub" r={r * 0.28} />
+          </g>
+        );
+      })}
+      <rect className="gpu-outline" x={x} y={y} width={w} height={h} rx="10" />
+      {fit === "incompatible" && (
+        <g className="gpu-limit">
+          <path d={`M${x + max} ${y - 16}V${y + h + 16}`} />
+          <text x={x + max - 4} y={y - 20}>
             max {max} mm
           </text>
         </g>

@@ -6,6 +6,7 @@ import { isCustomCase, shortName } from "../data/cases";
 
 const NAV: { screen: Screen; label: TKey; icon: IconName }[] = [
   { screen: "simulator", label: "navSimulator", icon: "flow" },
+  { screen: "compare", label: "navCompare", icon: "compare" },
   { screen: "saved", label: "navSaved", icon: "folder" },
   { screen: "settings", label: "navSettings", icon: "settings" },
   { screen: "about", label: "navAbout", icon: "info" },

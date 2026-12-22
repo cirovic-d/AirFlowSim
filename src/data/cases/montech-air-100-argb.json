@@ -19,6 +19,7 @@
       "Mini-ITX"
     ]
   },
+  "verticalSlots": 0,
   "frontPanel": "mesh",
   "shroud": {
     "bottomFanVent": true,

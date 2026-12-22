@@ -8,7 +8,11 @@ export interface Looks {
   ramColor: string;
   ramCount: 2 | 4;
   ramRgb: boolean;
+  /** Light on case fans in 3D: off, the airflow color (intake/exhaust), or a moving rainbow. */
+  fanLight: FanLight;
 }
+
+export type FanLight = "off" | "flow" | "rainbow";
 
 export const DEFAULT_LOOKS: Looks = {
   caseColor: "#1c1d22",
@@ -17,6 +21,7 @@ export const DEFAULT_LOOKS: Looks = {
   ramColor: "#3a3d46",
   ramCount: 2,
   ramRgb: false,
+  fanLight: "flow",
 };
 
 /** Quick picks shown next to the color picker. Any color can be chosen. */
@@ -34,6 +39,7 @@ export function sanitizeLooks(raw: unknown): Looks {
     ramColor: color(r.ramColor, DEFAULT_LOOKS.ramColor),
     ramCount: r.ramCount === 4 ? 4 : 2,
     ramRgb: r.ramRgb === true,
+    fanLight: r.fanLight === "off" || r.fanLight === "rainbow" ? r.fanLight : "flow",
   };
 }
 

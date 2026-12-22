@@ -9,6 +9,7 @@ import { CoolerView, RadiatorView } from "./CoolerView";
 import { GpuView } from "./GpuView";
 import { PsuView } from "./PsuView";
 import { pcieY, type Build } from "../lib/build";
+import { gpuRect } from "../lib/components";
 
 interface Props {
   caseProfile: CaseProfile;
@@ -18,10 +19,11 @@ interface Props {
   cooler: CpuCooler;
   looks: Looks;
   build: Build;
-  onAdd: (slot: Slot) => void;
-  onToggle: (slotId: string) => void;
-  onRemove: (slotId: string) => void;
-  onToggleTower: () => void;
+  /** Without these the drawing is only a picture (used on the Compare screen). */
+  onAdd?: (slot: Slot) => void;
+  onToggle?: (slotId: string) => void;
+  onRemove?: (slotId: string) => void;
+  onToggleTower?: () => void;
 }
 
 /** Side view of the case through the glass panel, drawn to scale in millimetres. */
@@ -34,18 +36,22 @@ export function CaseView(props: Props) {
   const sideSlots = slots.filter(isFaceOn);
   const otherSlots = slots.filter((s) => !isFaceOn(s));
 
+  const still = !props.onToggle;
+
   function renderSlot(slot: Slot) {
+    // Empty places are only useful where a fan can be added.
+    if (still && !fanBySlot.has(slot.id)) return null;
     const fan = fanBySlot.get(slot.id);
     return fan ? (
       <FanView
         key={slot.id}
         slot={slot}
         fan={fan}
-        onToggle={() => props.onToggle(slot.id)}
-        onRemove={() => props.onRemove(slot.id)}
+        onToggle={() => props.onToggle?.(slot.id)}
+        onRemove={() => props.onRemove?.(slot.id)}
       />
     ) : (
-      <EmptySlot key={slot.id} slot={slot} onAdd={() => props.onAdd(slot)} />
+      <EmptySlot key={slot.id} slot={slot} onAdd={() => props.onAdd?.(slot)} />
     );
   }
 
@@ -60,7 +66,7 @@ export function CaseView(props: Props) {
 
   return (
     <svg
-      className="case-view"
+      className={"case-view" + (still ? " still" : "")}
       style={style}
       viewBox={`${-PAD} ${-PAD} ${depth + PAD * 2} ${height + PAD * 2}`}
       preserveAspectRatio="xMidYMid meet"
@@ -98,9 +104,9 @@ export function CaseView(props: Props) {
       {/* Side-panel fans sit behind the graphics card, so they are drawn first. */}
       {sideRad && <RadiatorView slots={radSlots} />}
       {sideSlots.map(renderSlot)}
-      <GpuView caseProfile={caseProfile} gpu={gpu} color={looks.gpuColor} slotY={pcieY(build.board)} />
+      <GpuView caseProfile={caseProfile} gpu={gpu} color={looks.gpuColor} rect={gpuRect(caseProfile, gpu, pcieY(build.board))} />
       {cooler.type === "aio" && !sideRad && <RadiatorView slots={radSlots} />}
-      <CoolerView cooler={cooler} radSlots={radSlots} onToggleTower={props.onToggleTower} />
+      <CoolerView cooler={cooler} radSlots={radSlots} coolerId={build.coolerId} onToggleTower={() => props.onToggleTower?.()} />
       {otherSlots.map(renderSlot)}
       {/* Faint reflection on the side glass */}
       <rect className="sheen" x="0" y="0" width={depth} height={height} rx="8" fill="url(#sheen)" />

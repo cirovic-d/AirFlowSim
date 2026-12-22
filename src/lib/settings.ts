@@ -1,4 +1,5 @@
 import type { Lang } from "./i18n";
+import { sanitizeCalibration, type Calibration } from "./thermal";
 
 export interface Settings {
   lang: Lang;
@@ -11,6 +12,10 @@ export interface Settings {
   /** Small UI transitions (hover fades etc.). Off = everything changes instantly. */
   uiAnimations: boolean;
   checkUpdates: boolean;
+  /** 3D view: "high" has shadows and denser air, "low" is for weak graphics. */
+  quality3d: "high" | "low";
+  /** Corrections from temperatures the user measured on their own PC. */
+  calibration: Calibration;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -21,6 +26,8 @@ export const DEFAULT_SETTINGS: Settings = {
   airAmount: 0.45,
   uiAnimations: true,
   checkUpdates: true,
+  quality3d: "high",
+  calibration: {},
 };
 
 export const AIR_AMOUNT_MIN = 0.1;
@@ -53,5 +60,7 @@ export function sanitizeSettings(raw: unknown): Settings {
           : d.airAmount,
     uiAnimations: typeof r.uiAnimations === "boolean" ? r.uiAnimations : d.uiAnimations,
     checkUpdates: typeof r.checkUpdates === "boolean" ? r.checkUpdates : d.checkUpdates,
+    quality3d: r.quality3d === "low" ? "low" : "high",
+    calibration: sanitizeCalibration(r.calibration),
   };
 }

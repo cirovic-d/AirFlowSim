@@ -1,72 +1,77 @@
-import { useEffect, useRef, useState } from "react";
-import * as THREE from "three";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { buildCaseModel, disposeModel, type Scene3DInput } from "../lib/scene3d";
+import type { FlowScene } from "../lib/airflow";
+import { Air3D } from "../lib/air3d";
+import { buildCaseModel, disposeModel, type CaseModel, type Scene3DInput } from "../lib/scene3d";
+import { createStudio, startPosition, withBackground, type Studio } from "../lib/studio3d";
 import { useT } from "../lib/i18n";
 import { Toggle } from "./Controls";
 
 interface Props extends Scene3DInput {
   /** False while another screen is shown: stops drawing. */
   active: boolean;
+  flow: FlowScene;
+  playing: boolean;
+  /** Animation speed of the air, 0–1 (the bar under the view). */
+  fanSpeed: number;
+  animationSpeed: number;
+  maxParticles: number;
+  quality: "high" | "low";
+  /** Filled with a function that returns the current view as a picture. */
+  snapshot: RefObject<(() => HTMLCanvasElement) | null>;
 }
 
 interface View {
-  renderer: THREE.WebGLRenderer;
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
+  studio: Studio;
   controls: OrbitControls;
-  model: THREE.Group | null;
+  model: CaseModel | null;
+  air: Air3D;
 }
 
-/** Rotatable 3D model of the case. No airflow particles here. */
+const MAX_3D_PARTICLES = 520;
+
+/** Rotatable 3D model of the case with the airflow inside it. */
 export default function Case3D(props: Props) {
   const t = useT();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<View | null>(null);
   const [failed, setFailed] = useState(false);
-  const [autoRotate, setAutoRotate] = useState(true);
-  const { caseProfile, slots, fans, gpu, cooler, looks, build, colors, active } = props;
-  const size = Math.max(caseProfile.dimensionsMm.depth, caseProfile.dimensionsMm.height, caseProfile.dimensionsMm.width);
+  const [autoRotate, setAutoRotate] = useState(false);
+  const [showAir, setShowAir] = useState(true);
+  const { caseProfile, slots, fans, gpu, cooler, looks, build, colors, active, flow, playing, fanSpeed, animationSpeed, maxParticles, quality, snapshot } = props;
+  const { depth, width, height } = caseProfile.dimensionsMm;
+  const size = Math.max(depth, height, width);
 
   function resetCamera(v: View) {
-    v.camera.position.set(size * 1.45, size * 0.55, size * 1.95);
+    v.studio.camera.position.set(...startPosition(size));
     v.controls.target.set(0, 0, 0);
     v.controls.update();
   }
 
-  // Renderer, camera and lights: once.
+  // Renderer, camera and lights: once (again only when the quality changes).
   useEffect(() => {
     const el = host.current!;
-    let renderer: THREE.WebGLRenderer;
+    let studio: Studio;
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+      studio = createStudio(size, height, quality);
     } catch {
       setFailed(true);
       return;
     }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    const { renderer, camera, scene } = studio;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, quality === "high" ? 2 : 1));
     el.appendChild(renderer.domElement);
 
-    const scene = new THREE.Scene();
-    scene.add(new THREE.HemisphereLight("#ffffff", "#30323a", 1.1));
-    const key = new THREE.DirectionalLight("#ffffff", 1.8);
-    key.position.set(600, 900, 900);
-    scene.add(key);
-    const fill = new THREE.DirectionalLight("#bcd4ff", 0.8);
-    fill.position.set(-800, 200, -400);
-    scene.add(fill);
-    // Soft light inside the case, so the parts behind solid panels stay visible.
-    scene.add(new THREE.PointLight("#fff4e8", 1.2, 0, 0));
-
-    const camera = new THREE.PerspectiveCamera(32, 1, 10, 10000);
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = true;
     controls.enablePan = false;
-    controls.minDistance = size * 0.9;
+    controls.minDistance = size * 0.55;
     controls.maxDistance = size * 4;
     controls.autoRotateSpeed = 1.2;
 
-    const v: View = { renderer, scene, camera, controls, model: null };
+    const air = new Air3D(MAX_3D_PARTICLES);
+    scene.add(air.points);
+    const v: View = { studio, controls, model: null, air };
     view.current = v;
     resetCamera(v);
 
@@ -82,54 +87,84 @@ export default function Case3D(props: Props) {
     observer.observe(el);
     resize();
 
+    snapshot.current = () => {
+      renderer.render(scene, camera);
+      return withBackground(renderer.domElement);
+    };
+
     return () => {
+      snapshot.current = null;
       observer.disconnect();
       controls.dispose();
-      if (v.model) disposeModel(v.model);
-      renderer.dispose();
-      renderer.domElement.remove();
+      air.dispose();
+      if (v.model) disposeModel(v.model.group);
+      studio.dispose();
       view.current = null;
     };
     // The case can't change while this view is mounted (the simulator remounts).
-  }, []);
+  }, [quality]);
 
   // Rebuild the model when the setup or the colors change.
   useEffect(() => {
     const v = view.current;
     if (!v) return;
     if (v.model) {
-      v.scene.remove(v.model);
-      disposeModel(v.model);
+      v.studio.scene.remove(v.model.group);
+      disposeModel(v.model.group);
     }
     v.model = buildCaseModel({ caseProfile, slots, fans, gpu, cooler, looks, build, colors });
-    v.scene.add(v.model);
-  }, [caseProfile, slots, fans, gpu, cooler, looks, build, colors]);
+    v.studio.scene.add(v.model.group);
+    v.studio.renderer.shadowMap.needsUpdate = true;
+  }, [caseProfile, slots, fans, gpu, cooler, looks, build, colors, quality]);
 
   useEffect(() => {
-    if (view.current) view.current.controls.autoRotate = autoRotate;
-  }, [autoRotate]);
+    view.current?.air.setScene(flow);
+  }, [flow, quality]);
+
+  useEffect(() => {
+    view.current?.air.setLook(colors, fanSpeed, animationSpeed, quality === "high" ? maxParticles : maxParticles * 0.5);
+  }, [colors, fanSpeed, animationSpeed, maxParticles, quality]);
+
+  useEffect(() => {
+    const v = view.current;
+    if (!v) return;
+    v.controls.autoRotate = autoRotate;
+    v.air.points.visible = showAir;
+  }, [autoRotate, showAir, quality]);
 
   // Draw only while visible.
   useEffect(() => {
-    const v = view.current;
-    if (!v || !active) return;
+    if (!active) return;
     let frame = 0;
-    const loop = () => {
-      v.controls.update();
-      v.renderer.render(v.scene, v.camera);
+    let last = performance.now();
+    const loop = (now: number) => {
+      const v = view.current;
+      if (v) {
+        const dt = Math.min(0.05, (now - last) / 1000);
+        const { renderer, scene, camera } = v.studio;
+        v.controls.update();
+        if (playing) {
+          v.model?.animate(dt * (0.25 + 0.75 * fanSpeed) * animationSpeed);
+          if (showAir) v.air.update(dt, camera, renderer.domElement.height);
+        }
+        renderer.render(scene, camera);
+      }
+      last = now;
       frame = requestAnimationFrame(loop);
     };
-    loop();
+    frame = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(frame);
-  }, [active]);
+  }, [active, playing, showAir, fanSpeed, animationSpeed]);
 
   if (failed) return <p className="view-msg muted">{t("view3dError")}</p>;
 
   return (
     <div className="view3d" ref={host}>
       <div className="view3d-controls">
+        <span className="muted">{t("air3d")}</span>
+        <Toggle value={showAir} onChange={setShowAir} label={t("air3d")} />
         <span className="muted">{t("autoRotate")}</span>
-        <Toggle value={autoRotate} onChange={setAutoRotate} />
+        <Toggle value={autoRotate} onChange={setAutoRotate} label={t("autoRotate")} />
         <button type="button" className="btn small" onClick={() => view.current && resetCamera(view.current)}>
           {t("resetView")}
         </button>

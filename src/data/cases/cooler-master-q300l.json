@@ -19,6 +19,7 @@
       "Mini-ITX"
     ]
   },
+  "verticalSlots": 0,
   "shroud": {
     "none": true,
     "note": "No PSU shroud (the PSU is not drawn)."

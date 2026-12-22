@@ -16,7 +16,10 @@ export function findGpu(id: string | undefined): GpuModel | undefined {
 export function searchGpus(query: string): GpuModel[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return GPUS.filter((g) => {
-    const name = `${gpuName(g)} ${g.vendor}`.toLowerCase();
-    return words.every((w) => name.includes(w));
+    // Words match from their beginning ("ti" isn't found inside "edition"), and
+    // also without spaces ("9070xt").
+    const name = ` ${gpuName(g)} ${g.vendor}`.toLowerCase();
+    const joined = name.replace(/\s+/g, "");
+    return words.every((w) => name.includes(" " + w) || (w.length > 4 && joined.includes(w)));
   });
 }

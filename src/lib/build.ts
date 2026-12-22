@@ -54,6 +54,55 @@ export interface Build {
   psuLength: number;
   /** Height of the tower cooler, mm (only used for the tower cooler). */
   towerHeight: number;
+  /** A cooler from the database. Missing = a typical one. */
+  coolerId?: string;
+  /** Height of the memory modules with their heat spreaders, mm. */
+  ramHeight: number;
+  /** "fixed": every fan runs at its own RPM. "curve": case fans follow the hotter of CPU and GPU. */
+  fanMode: "fixed" | "curve";
+  curve: CurvePoint[];
+}
+
+/** Fan speed (% of the fan's maximum) at a temperature (°C). */
+export interface CurvePoint {
+  t: number;
+  pct: number;
+}
+
+/** Four points, like a simple BIOS fan curve. */
+export const DEFAULT_CURVE: CurvePoint[] = [
+  { t: 30, pct: 30 },
+  { t: 50, pct: 45 },
+  { t: 70, pct: 70 },
+  { t: 85, pct: 100 },
+];
+
+/** Speed in % at a temperature: straight lines between the points. */
+export function curveAt(curve: CurvePoint[], t: number): number {
+  if (t <= curve[0].t) return curve[0].pct;
+  for (let i = 1; i < curve.length; i++) {
+    const a = curve[i - 1];
+    const b = curve[i];
+    if (t <= b.t) return a.pct + ((b.pct - a.pct) * (t - a.t)) / Math.max(1, b.t - a.t);
+  }
+  return curve[curve.length - 1].pct;
+}
+
+/** Keeps the points in order (temperatures and speeds only go up) and in range. */
+export function sanitizeCurve(raw: unknown): CurvePoint[] {
+  if (!Array.isArray(raw) || raw.length !== DEFAULT_CURVE.length) return DEFAULT_CURVE;
+  const out: CurvePoint[] = [];
+  for (const p of raw) {
+    const t = Number(p?.t);
+    const pct = Number(p?.pct);
+    if (!Number.isFinite(t) || !Number.isFinite(pct)) return DEFAULT_CURVE;
+    const prev = out[out.length - 1];
+    out.push({
+      t: Math.round(Math.min(100, Math.max(prev ? prev.t + 1 : 20, t))),
+      pct: Math.round(Math.min(100, Math.max(prev ? prev.pct : 20, pct))),
+    });
+  }
+  return out;
 }
 
 export const DEFAULT_BUILD: Build = {
@@ -64,17 +113,21 @@ export const DEFAULT_BUILD: Build = {
   psuWatts: 750,
   psuLength: 160,
   towerHeight: 155,
+  ramHeight: 35,
+  fanMode: "fixed",
+  curve: DEFAULT_CURVE,
 };
 
 export const LIMITS = {
   ambient: [10, 40],
   psuLength: [100, 260],
   towerHeight: [30, 200],
+  ramHeight: [25, 70],
 } as const;
 
 const clamp = (v: number, [lo, hi]: readonly [number, number]) => Math.min(hi, Math.max(lo, v));
 
-export function sanitizeBuild(raw: unknown, knownCpu: (id: string) => boolean): Build {
+export function sanitizeBuild(raw: unknown, knownCpu: (id: string) => boolean, knownCooler: (id: string) => boolean): Build {
   const r = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   const num = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
   const b: Build = {
@@ -85,7 +138,11 @@ export function sanitizeBuild(raw: unknown, knownCpu: (id: string) => boolean): 
     psuWatts: PSU_WATTS.includes(r.psuWatts as number) ? (r.psuWatts as number) : DEFAULT_BUILD.psuWatts,
     psuLength: clamp(Math.round(num(r.psuLength, 160)), LIMITS.psuLength),
     towerHeight: clamp(Math.round(num(r.towerHeight, 155)), LIMITS.towerHeight),
+    ramHeight: clamp(Math.round(num(r.ramHeight, DEFAULT_BUILD.ramHeight)), LIMITS.ramHeight),
+    fanMode: r.fanMode === "curve" ? "curve" : "fixed",
+    curve: sanitizeCurve(r.curve),
   };
+  if (typeof r.coolerId === "string" && knownCooler(r.coolerId)) b.coolerId = r.coolerId;
   if (typeof r.cpuId === "string" && knownCpu(r.cpuId)) b.cpuId = r.cpuId;
   return b;
 }

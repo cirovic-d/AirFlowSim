@@ -72,6 +72,12 @@ fn write_text_file(path: String, content: String) -> Result<(), String> {
     fs::write(path, content).map_err(|e| e.to_string())
 }
 
+/// Used to save pictures, with a path the user picked in a save dialog.
+#[tauri::command]
+fn write_binary_file(path: String, content: Vec<u8>) -> Result<(), String> {
+    fs::write(path, content).map_err(|e| e.to_string())
+}
+
 /// Used by JSON import, with a path the user picked in an open dialog.
 #[tauri::command]
 fn read_text_file(path: String) -> Result<String, String> {
@@ -89,6 +95,7 @@ pub fn run() {
             data_location,
             is_portable,
             write_text_file,
+            write_binary_file,
             read_text_file
         ])
         .run(tauri::generate_context!())

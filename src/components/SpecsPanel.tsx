@@ -22,7 +22,7 @@ export function SpecsPanel({ caseProfile: c, checks }: { caseProfile: CaseProfil
                 {ch.noteKey && ` · ${t(ch.noteKey).replace("{max}", String(c.motherboards?.eatxMaxWidth ?? ""))}`}
               </span>
             </div>
-            <strong className={"fit-" + ch.fit}>{t(ch.fit)}</strong>
+            <strong className={ch.fit === "unknown" ? "fit-check" : "fit-" + ch.fit}>{t(ch.fit === "unknown" ? "checkIt" : ch.fit)}</strong>
           </li>
         ))}
       </ul>
